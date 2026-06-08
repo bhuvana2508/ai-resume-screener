@@ -1,0 +1,184 @@
+{% extends 'screener/base.html' %}
+{% block title %}Jobs — RecruitAI{% endblock %}
+{% block nav_jobs %}active{% endblock %}
+{% block topbar_title %}Job Listings{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">Job Listings</div>
+    <div class="page-sub">{{ jobs.count }} active position{{ jobs.count|pluralize }}</div>
+  </div>
+  <button onclick="openJobModal()" class="btn btn-primary">+ Create Job</button>
+</div>
+
+{% if jobs %}
+<div class="grid-3" id="jobsGrid">
+  {% for job in jobs %}
+  <div class="card" id="job-card-{{ job.id }}" style="transition:all 0.3s;">
+    <div class="card-body">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px;">
+        <div style="width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,var(--accent2),var(--accent));display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">💼</div>
+        <button onclick="confirmDeleteJob({{ job.id }}, '{{ job.title|escapejs }}')" class="btn btn-sm" style="background:rgba(239,68,68,0.1);color:var(--danger);border:1px solid rgba(239,68,68,0.2);">🗑</button>
+      </div>
+      <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:16px;color:#fff;margin-bottom:6px;">{{ job.title }}</div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:14px;">{{ job.description|truncatechars:90 }}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;">
+        {% for skill in job.get_skills_list|slice:":5" %}
+        <span style="background:rgba(0,212,255,0.08);border:1px solid rgba(0,212,255,0.15);color:var(--accent);font-size:11px;font-weight:600;padding:3px 9px;border-radius:100px;">{{ skill }}</span>
+        {% endfor %}
+        {% if job.get_skills_list|length > 5 %}
+        <span style="background:var(--surface2);color:var(--muted);font-size:11px;padding:3px 9px;border-radius:100px;">+{{ job.get_skills_list|length|add:"-5" }} more</span>
+        {% endif %}
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;padding-top:14px;border-top:1px solid var(--border);">
+        <div>
+          <span style="font-family:'Syne',sans-serif;font-size:20px;font-weight:800;color:#fff;">{{ job.resumes.count }}</span>
+          <span style="font-size:12px;color:var(--muted);margin-left:4px;">candidates</span>
+        </div>
+        <div style="font-size:12px;color:var(--muted);">{{ job.experience_years }}+ yrs exp</div>
+        <a href="/resumes/?job={{ job.id }}" class="btn btn-sm btn-outline">View →</a>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card">
+  <div class="empty-state">
+    <div class="empty-icon">💼</div>
+    <div class="empty-title">No job listings yet</div>
+    <div class="empty-sub">Create job descriptions to start screening candidates</div>
+    <button onclick="openJobModal()" class="btn btn-primary">Create First Job</button>
+  </div>
+</div>
+{% endif %}
+
+<!-- Create Job Modal -->
+<div class="modal-overlay" id="jobModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">✨ Create New Job</div>
+      <button class="modal-close" onclick="closeJobModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Job Title *</label>
+        <input type="text" class="form-control" id="jobTitle" placeholder="e.g. Senior Python Developer">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Job Description *</label>
+        <textarea class="form-control" id="jobDesc" rows="4" placeholder="Describe the role and responsibilities..."></textarea>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Required Skills * <span style="color:var(--muted);font-weight:400;">(comma-separated)</span></label>
+        <input type="text" class="form-control" id="jobSkills" placeholder="Python, Django, REST API, PostgreSQL, Docker">
+        <div style="font-size:12px;color:var(--muted);margin-top:6px;">Separate each skill with a comma. The AI will match these against uploaded resumes.</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Minimum Experience (years)</label>
+        <input type="number" class="form-control" id="jobExp" placeholder="3" min="0" max="30" value="0">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeJobModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="createJob()" id="createJobBtn">✅ Create Job</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Confirm Modal -->
+<div class="modal-overlay" id="deleteModal">
+  <div class="modal" style="width:400px;">
+    <div class="modal-header">
+      <div class="modal-title">⚠️ Delete Job</div>
+      <button class="modal-close" onclick="closeDeleteModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:15px;color:var(--text);margin-bottom:8px;">Delete <strong id="deleteJobName" style="color:#fff;"></strong>?</div>
+      <div style="font-size:13px;color:var(--danger);">This will also delete all associated resumes and cannot be undone.</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeDeleteModal()">Cancel</button>
+      <button class="btn btn-danger" onclick="executeDelete()" id="confirmDeleteBtn">Delete Job</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let pendingDeleteId = null;
+
+function openJobModal() { document.getElementById('jobModal').classList.add('active'); }
+function closeJobModal() {
+  document.getElementById('jobModal').classList.remove('active');
+  ['jobTitle','jobDesc','jobSkills'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('jobExp').value = '0';
+}
+
+function confirmDeleteJob(id, name) {
+  pendingDeleteId = id;
+  document.getElementById('deleteJobName').textContent = name;
+  document.getElementById('deleteModal').classList.add('active');
+}
+function closeDeleteModal() {
+  document.getElementById('deleteModal').classList.remove('active');
+  pendingDeleteId = null;
+}
+
+async function executeDelete() {
+  if (!pendingDeleteId) return;
+  const btn = document.getElementById('confirmDeleteBtn');
+  btn.innerHTML = '<div class="spinner"></div>';
+  btn.disabled = true;
+  const fd = new FormData();
+  fd.append('csrfmiddlewaretoken', CSRF);
+  try {
+    const res = await fetch(`/jobs/${pendingDeleteId}/delete/`, { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.success) {
+      showToast(data.message, 'success');
+      closeDeleteModal();
+      const card = document.getElementById(`job-card-${pendingDeleteId}`);
+      if (card) { card.style.opacity = '0'; card.style.transform = 'scale(0.95)'; setTimeout(() => card.remove(), 300); }
+    }
+  } catch (e) {
+    showToast('Failed to delete job.', 'error');
+  }
+  btn.innerHTML = 'Delete Job'; btn.disabled = false;
+}
+
+async function createJob() {
+  const btn = document.getElementById('createJobBtn');
+  const title = document.getElementById('jobTitle').value.trim();
+  const desc = document.getElementById('jobDesc').value.trim();
+  const skills = document.getElementById('jobSkills').value.trim();
+  const exp = document.getElementById('jobExp').value || 0;
+  if (!title || !desc || !skills) { showToast('Please fill all required fields.', 'error'); return; }
+  btn.innerHTML = '<div class="spinner"></div> Creating...';
+  btn.disabled = true;
+  const fd = new FormData();
+  fd.append('title', title); fd.append('description', desc);
+  fd.append('required_skills', skills); fd.append('experience_years', exp);
+  fd.append('csrfmiddlewaretoken', CSRF);
+  try {
+    const res = await fetch('/jobs/create/', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.success) {
+      showToast(data.message, 'success');
+      closeJobModal();
+      setTimeout(() => location.reload(), 700);
+    } else {
+      showToast(data.message, 'error');
+    }
+  } catch (e) {
+    showToast('Failed to create job.', 'error');
+  }
+  btn.innerHTML = '✅ Create Job'; btn.disabled = false;
+}
+
+document.getElementById('jobModal').addEventListener('click', e => { if (e.target === document.getElementById('jobModal')) closeJobModal(); });
+document.getElementById('deleteModal').addEventListener('click', e => { if (e.target === document.getElementById('deleteModal')) closeDeleteModal(); });
+</script>
+{% endblock %}

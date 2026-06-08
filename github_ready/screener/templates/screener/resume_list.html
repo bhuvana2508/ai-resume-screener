@@ -1,0 +1,219 @@
+{% extends 'screener/base.html' %}
+{% block title %}Resumes — RecruitAI{% endblock %}
+{% block nav_resumes %}active{% endblock %}
+{% block topbar_title %}All Resumes{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">Candidate Resumes</div>
+    <div class="page-sub">{{ resumes.count }} candidate{{ resumes.count|pluralize }} found</div>
+  </div>
+  <a href="/upload/" class="btn btn-primary">+ Upload Resume</a>
+</div>
+
+<div class="filter-bar">
+  <select id="filterJob" onchange="applyFilters()">
+    <option value="">All Jobs</option>
+    {% for job in jobs %}
+    <option value="{{ job.id }}" {% if selected_job == job.id|stringformat:"s" %}selected{% endif %}>{{ job.title }}</option>
+    {% endfor %}
+  </select>
+  <select id="filterStatus" onchange="applyFilters()">
+    <option value="">All Status</option>
+    <option value="shortlisted" {% if selected_status == 'shortlisted' %}selected{% endif %}>Shortlisted</option>
+    <option value="pending" {% if selected_status == 'pending' %}selected{% endif %}>Pending</option>
+    <option value="under_review" {% if selected_status == 'under_review' %}selected{% endif %}>Under Review</option>
+    <option value="rejected" {% if selected_status == 'rejected' %}selected{% endif %}>Rejected</option>
+  </select>
+  <select id="sortBy" onchange="applyFilters()">
+    <option value="-ai_score">Highest Score</option>
+    <option value="ai_score">Lowest Score</option>
+    <option value="-uploaded_at">Newest First</option>
+    <option value="uploaded_at">Oldest First</option>
+    <option value="candidate_name">Name A-Z</option>
+  </select>
+</div>
+
+<div class="bulk-bar" id="bulkBar">
+  <span class="bulk-count" id="bulkCount">0 selected</span>
+  <button class="btn btn-sm btn-success" onclick="bulkAction('shortlist')">✅ Shortlist</button>
+  <button class="btn btn-sm" style="background:rgba(245,158,11,0.2);color:var(--warning);border:1px solid rgba(245,158,11,0.3);" onclick="bulkAction('review')">🔍 Under Review</button>
+  <button class="btn btn-sm btn-danger" onclick="bulkAction('reject')">❌ Reject</button>
+  <button class="btn btn-sm btn-secondary" onclick="bulkAction('delete')" style="margin-left:auto;">🗑 Delete Selected</button>
+</div>
+
+<div class="card">
+  {% if resumes %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:36px;">
+            <input type="checkbox" class="checkbox-custom" id="selectAll" onchange="toggleAll(this)">
+          </th>
+          <th>Candidate</th>
+          <th>Job Position</th>
+          <th>AI Score</th>
+          <th>Status</th>
+          <th>Uploaded</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in resumes %}
+        <tr id="row-{{ r.id }}">
+          <td>
+            <input type="checkbox" class="checkbox-custom row-check" value="{{ r.id }}" onchange="updateBulkBar()">
+          </td>
+          <td>
+            <div class="candidate-name">{{ r.candidate_name }}</div>
+            <div class="candidate-email">{{ r.email }}</div>
+          </td>
+          <td>
+            <span style="font-size:13px;color:var(--muted);">{{ r.job.title }}</span>
+          </td>
+          <td style="min-width:140px;">
+            <div class="score-bar-wrap">
+              <div class="score-bar">
+                <div class="score-fill {% if r.ai_score >= 70 %}high{% elif r.ai_score >= 45 %}mid{% else %}low{% endif %}"
+                     style="width:{{ r.ai_score }}%"></div>
+              </div>
+              <div class="score-num" style="color:{% if r.ai_score >= 70 %}var(--success){% elif r.ai_score >= 45 %}var(--warning){% else %}var(--danger){% endif %}">
+                {{ r.ai_score|floatformat:0 }}
+              </div>
+            </div>
+          </td>
+          <td>
+            <select class="status-select" data-id="{{ r.id }}" onchange="updateStatus({{ r.id }}, this.value)"
+              style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;padding:5px 8px;cursor:pointer;outline:none;">
+              <option value="pending" {% if r.status == 'pending' %}selected{% endif %}>🟡 Pending</option>
+              <option value="shortlisted" {% if r.status == 'shortlisted' %}selected{% endif %}>🟢 Shortlisted</option>
+              <option value="under_review" {% if r.status == 'under_review' %}selected{% endif %}>🔵 Under Review</option>
+              <option value="rejected" {% if r.status == 'rejected' %}selected{% endif %}>🔴 Rejected</option>
+            </select>
+          </td>
+          <td style="font-size:12px;color:var(--muted);">
+            {{ r.uploaded_at|date:"M d, Y" }}
+          </td>
+          <td>
+            <div class="action-buttons">
+              <a href="/resumes/{{ r.id }}/" class="btn btn-sm btn-secondary" title="View Details">👁 View</a>
+              <button class="btn btn-sm btn-danger" onclick="deleteResume({{ r.id }}, this)" title="Delete">🗑</button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">📭</div>
+    <div class="empty-title">No resumes found</div>
+    <div class="empty-sub">{% if selected_job or selected_status %}Try adjusting your filters{% else %}Upload resumes to start screening candidates{% endif %}</div>
+    <a href="/upload/" class="btn btn-primary" style="margin-top:8px;">Upload Resume</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function applyFilters() {
+  const job = document.getElementById('filterJob').value;
+  const status = document.getElementById('filterStatus').value;
+  const sort = document.getElementById('sortBy').value;
+  let url = '/resumes/?';
+  const params = [];
+  if (job) params.push(`job=${job}`);
+  if (status) params.push(`status=${status}`);
+  if (sort) params.push(`sort=${sort}`);
+  window.location = url + params.join('&');
+}
+
+function toggleAll(cb) {
+  document.querySelectorAll('.row-check').forEach(c => c.checked = cb.checked);
+  updateBulkBar();
+}
+
+function updateBulkBar() {
+  const checked = document.querySelectorAll('.row-check:checked');
+  const bar = document.getElementById('bulkBar');
+  if (checked.length > 0) {
+    bar.classList.add('active');
+    document.getElementById('bulkCount').textContent = `${checked.length} selected`;
+  } else {
+    bar.classList.remove('active');
+    document.getElementById('selectAll').checked = false;
+  }
+}
+
+function getSelectedIds() {
+  return [...document.querySelectorAll('.row-check:checked')].map(c => parseInt(c.value));
+}
+
+async function bulkAction(action) {
+  const ids = getSelectedIds();
+  if (!ids.length) return;
+
+  const labels = { shortlist: 'shortlist', reject: 'reject', delete: 'permanently delete' };
+  if (!confirm(`${action === 'delete' ? '⚠️ ' : ''}Are you sure you want to ${labels[action]} ${ids.length} candidate(s)?`)) return;
+
+  try {
+    const res = await fetch('/resumes/bulk/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
+      body: JSON.stringify({ action, resume_ids: ids })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast(data.message, 'success');
+      setTimeout(() => location.reload(), 700);
+    } else {
+      showToast(data.message, 'error');
+    }
+  } catch (e) {
+    showToast('Action failed.', 'error');
+  }
+}
+
+async function updateStatus(resumeId, newStatus) {
+  const fd = new FormData();
+  fd.append('status', newStatus);
+  fd.append('csrfmiddlewaretoken', CSRF);
+  try {
+    const res = await fetch(`/resumes/${resumeId}/status/`, { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.success) showToast(data.message, 'success');
+    else showToast('Failed to update status.', 'error');
+  } catch (e) {
+    showToast('Error updating status.', 'error');
+  }
+}
+
+async function deleteResume(id, btn) {
+  if (!confirm('Delete this resume permanently?')) return;
+  btn.innerHTML = '...';
+  btn.disabled = true;
+  try {
+    const res = await fetch('/resumes/bulk/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
+      body: JSON.stringify({ action: 'delete', resume_ids: [id] })
+    });
+    const data = await res.json();
+    if (data.success) {
+      document.getElementById(`row-${id}`).style.opacity = '0';
+      document.getElementById(`row-${id}`).style.transition = '0.3s';
+      setTimeout(() => document.getElementById(`row-${id}`)?.remove(), 300);
+      showToast('Resume deleted.', 'success');
+    }
+  } catch (e) {
+    showToast('Failed to delete.', 'error');
+    btn.innerHTML = '🗑';
+    btn.disabled = false;
+  }
+}
+</script>
+{% endblock %}

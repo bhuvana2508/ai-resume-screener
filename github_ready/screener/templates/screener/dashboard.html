@@ -1,0 +1,272 @@
+{% extends 'screener/base.html' %}
+{% block title %}Dashboard — RecruitAI{% endblock %}
+{% block nav_dashboard %}active{% endblock %}
+{% block topbar_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">AI Resume Screening</div>
+    <div class="page-sub">Intelligent candidate evaluation powered by AI</div>
+  </div>
+  <div style="display:flex;gap:10px;">
+    <a href="/jobs/" class="btn btn-secondary">Manage Jobs</a>
+    <a href="/upload/" class="btn btn-primary">+ Upload Resume</a>
+  </div>
+</div>
+
+<div class="stats-grid">
+  <div class="stat-card cyan">
+    <div class="stat-label">Total Resumes</div>
+    <div class="stat-value" id="statTotal">{{ total_resumes }}</div>
+    <div class="stat-sub">All candidates screened</div>
+  </div>
+  <div class="stat-card green">
+    <div class="stat-label">Shortlisted</div>
+    <div class="stat-value" id="statShortlisted">{{ shortlisted }}</div>
+    <div class="stat-sub">Top candidates</div>
+  </div>
+  <div class="stat-card yellow" style="--accent:#f59e0b;">
+    <div class="stat-card yellow::before" style="background:var(--warning)"></div>
+    <div class="stat-label">Pending Review</div>
+    <div class="stat-value" id="statPending">{{ pending }}</div>
+    <div class="stat-sub">Awaiting decision</div>
+  </div>
+  <div class="stat-card red">
+    <div class="stat-label">Rejected</div>
+    <div class="stat-value" id="statRejected">{{ rejected }}</div>
+    <div class="stat-sub">Did not qualify</div>
+  </div>
+</div>
+
+<div class="grid-2" style="margin-bottom:24px;">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">🏆 Top Candidates</div>
+      <a href="/resumes/?sort=-ai_score" class="btn btn-sm btn-secondary">View All</a>
+    </div>
+    <div class="card-body" style="padding:0;">
+      {% if top_candidates %}
+      <table>
+        <thead>
+          <tr>
+            <th>Candidate</th>
+            <th>Job</th>
+            <th>AI Score</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in top_candidates %}
+          <tr style="cursor:pointer;" onclick="window.location='/resumes/{{ r.id }}/'">
+            <td>
+              <div class="candidate-name">{{ r.candidate_name }}</div>
+              <div class="candidate-email">{{ r.email }}</div>
+            </td>
+            <td style="color:var(--muted);font-size:13px;">{{ r.job.title }}</td>
+            <td>
+              <div class="score-bar-wrap">
+                <div class="score-bar">
+                  <div class="score-fill {% if r.ai_score >= 70 %}high{% elif r.ai_score >= 45 %}mid{% else %}low{% endif %}"
+                       style="width:{{ r.ai_score }}%"></div>
+                </div>
+                <div class="score-num" style="color:{% if r.ai_score >= 70 %}var(--success){% elif r.ai_score >= 45 %}var(--warning){% else %}var(--danger){% endif %}">
+                  {{ r.ai_score|floatformat:0 }}
+                </div>
+              </div>
+            </td>
+            <td><span class="badge badge-{{ r.status }}">{{ r.get_status_display }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-icon">📭</div>
+        <div class="empty-title">No resumes yet</div>
+        <div class="empty-sub">Upload resumes to start screening candidates</div>
+        <a href="/upload/" class="btn btn-primary">Upload First Resume</a>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">💼 Active Jobs</div>
+      <button onclick="openJobModal()" class="btn btn-sm btn-primary">+ Add Job</button>
+    </div>
+    <div class="card-body" style="padding:0;">
+      {% if jobs %}
+      <table>
+        <thead>
+          <tr>
+            <th>Position</th>
+            <th>Experience</th>
+            <th>Candidates</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for job in jobs %}
+          <tr>
+            <td>
+              <div style="font-weight:600;color:#fff;">{{ job.title }}</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+                {{ job.required_skills|truncatechars:40 }}
+              </div>
+            </td>
+            <td style="color:var(--muted);font-size:13px;">{{ job.experience_years }}+ yrs</td>
+            <td>
+              <span style="font-weight:700;color:var(--accent);">{{ job.resumes.count }}</span>
+            </td>
+            <td>
+              <a href="/resumes/?job={{ job.id }}" class="btn btn-sm btn-secondary">View</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-icon">💼</div>
+        <div class="empty-title">No jobs created</div>
+        <div class="empty-sub">Create job descriptions to begin screening</div>
+        <button onclick="openJobModal()" class="btn btn-primary">Create First Job</button>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% if jobs %}
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">📊 Screening Distribution</div>
+  </div>
+  <div class="card-body">
+    <div style="display:flex;gap:40px;align-items:center;">
+      <div style="flex:1;">
+        {% for job in jobs %}
+        <div style="margin-bottom:16px;">
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+            <span style="font-size:14px;font-weight:500;color:var(--text);">{{ job.title }}</span>
+            <span style="font-size:13px;color:var(--muted);">{{ job.resumes.count }} resumes</span>
+          </div>
+          <div class="score-bar" style="height:8px;">
+            <div class="score-fill high"
+                 style="width:{% if total_resumes %}{% widthratio job.resumes.count total_resumes 100 %}{% else %}0{% endif %}%"></div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <div style="display:flex;gap:20px;">
+        <div style="text-align:center;">
+          <div style="font-family:'Syne',sans-serif;font-size:28px;font-weight:800;color:var(--success);">{{ shortlisted }}</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:4px;">Shortlisted</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-family:'Syne',sans-serif;font-size:28px;font-weight:800;color:var(--warning);">{{ pending }}</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:4px;">Pending</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-family:'Syne',sans-serif;font-size:28px;font-weight:800;color:var(--danger);">{{ rejected }}</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:4px;">Rejected</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Job Modal -->
+<div class="modal-overlay" id="jobModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">Create New Job</div>
+      <button class="modal-close" onclick="closeJobModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Job Title *</label>
+        <input type="text" class="form-control" id="jobTitle" placeholder="e.g. Senior Python Developer">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Job Description *</label>
+        <textarea class="form-control" id="jobDesc" rows="3" placeholder="Describe the role and responsibilities..."></textarea>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Required Skills * <span style="color:var(--muted);font-weight:400;">(comma-separated)</span></label>
+        <input type="text" class="form-control" id="jobSkills" placeholder="Python, Django, REST API, PostgreSQL, Docker">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Minimum Experience (years)</label>
+        <input type="number" class="form-control" id="jobExp" placeholder="3" min="0" max="30">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeJobModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="createJob()" id="createJobBtn">Create Job</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function openJobModal() {
+  document.getElementById('jobModal').classList.add('active');
+}
+function closeJobModal() {
+  document.getElementById('jobModal').classList.remove('active');
+  document.getElementById('jobTitle').value = '';
+  document.getElementById('jobDesc').value = '';
+  document.getElementById('jobSkills').value = '';
+  document.getElementById('jobExp').value = '';
+}
+
+async function createJob() {
+  const btn = document.getElementById('createJobBtn');
+  const title = document.getElementById('jobTitle').value.trim();
+  const desc = document.getElementById('jobDesc').value.trim();
+  const skills = document.getElementById('jobSkills').value.trim();
+  const exp = document.getElementById('jobExp').value || 0;
+
+  if (!title || !desc || !skills) {
+    showToast('Please fill in all required fields.', 'error');
+    return;
+  }
+
+  btn.innerHTML = '<div class="spinner"></div> Creating...';
+  btn.disabled = true;
+
+  const fd = new FormData();
+  fd.append('title', title);
+  fd.append('description', desc);
+  fd.append('required_skills', skills);
+  fd.append('experience_years', exp);
+  fd.append('csrfmiddlewaretoken', CSRF);
+
+  try {
+    const res = await fetch('/jobs/create/', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.success) {
+      showToast(data.message, 'success');
+      closeJobModal();
+      setTimeout(() => location.reload(), 800);
+    } else {
+      showToast(data.message, 'error');
+    }
+  } catch (e) {
+    showToast('Failed to create job.', 'error');
+  }
+
+  btn.innerHTML = 'Create Job';
+  btn.disabled = false;
+}
+
+document.getElementById('jobModal').addEventListener('click', function(e) {
+  if (e.target === this) closeJobModal();
+});
+</script>
+{% endblock %}
